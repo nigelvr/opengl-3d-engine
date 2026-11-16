@@ -3,7 +3,7 @@
 #include <SDL2/SDL.h>
 
 InputHandler::InputHandler(std::shared_ptr<Camera> cam)
-    : camera(cam), running(true), cameraUpdated(false), firstMouseMovement(true), lastX(0), lastY(0)
+    : running(true), cameraUpdated(false), camera(cam)
 {}
 
 void InputHandler::processInput()
@@ -27,27 +27,8 @@ void InputHandler::processInput()
 
 void InputHandler::handleMouseMotion(const SDL_MouseMotionEvent& motion)
 {
-    if (firstMouseMovement) {
-        lastX = motion.x;
-        lastY = motion.y;
-        firstMouseMovement = false;
-
-        // centre the cursor once
-        SDL_WarpMouseInWindow(nullptr,
-            camera->screenWidth / 2,
-            camera->screenHeight / 2);
-        SDL_ShowCursor(SDL_DISABLE);
-        SDL_SetRelativeMouseMode(SDL_TRUE);
-        return;
-    }
-
-    float xoffset = motion.x - lastX;
-    float yoffset = lastY - motion.y;   // inverted Y
-
-    lastX = motion.x;
-    lastY = motion.y;
-
-    camera->processMouseMovement(xoffset, yoffset, true);
+    camera->processMouseMovement(static_cast<float>(motion.xrel),
+                                 -static_cast<float>(motion.yrel), true);
     cameraUpdated = true;
 }
 

@@ -1,6 +1,7 @@
 #define TINYOBJLOADER_IMPLEMENTATION
 
 #include <iostream>
+#include <filesystem>
 #include <unordered_set>
 #include <set>
 #include <tiny_obj_loader.h>
@@ -107,6 +108,12 @@ void Renderable::draw(std::shared_ptr<Shader> shader, bool wireFrame)
 {
     shader->installM4("model", model);
     shader->installVec3("objectColor", color);
+    if (diffuseTexID) {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, diffuseTexID);
+        shader->installInt("diffuseTex", 0);
+    }
+
     glBindVertexArray(VAO);
     glDrawElements(GL_TRIANGLES, numVertexIndices, GL_UNSIGNED_INT, 0);
 
@@ -115,12 +122,6 @@ void Renderable::draw(std::shared_ptr<Shader> shader, bool wireFrame)
         glLineWidth(10.0);
         glBindVertexArray(VAO_edges);
         glDrawElements(GL_LINES, numEdgeIndices, GL_UNSIGNED_INT, 0);
-    }
-
-    if (diffuseTexID) {
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, diffuseTexID);
-        shader->installInt("diffuseTex", 0);
     }
 
     // reset state
@@ -141,7 +142,6 @@ Mesh::Mesh(std::string objfile, glm::vec3 position, glm::vec3 color) {
     tinyobj::ObjReader reader;
     tinyobj::ObjReaderConfig config;
     config.triangulate = true;
-    config.mtl_search_path = "./assets/models/dino";
 
     if (!reader.ParseFromFile(objfile, config)) {
         if (!reader.Error().empty())
@@ -202,12 +202,10 @@ Mesh::Mesh(std::string objfile, glm::vec3 position, glm::vec3 color) {
     const auto& attrib = reader.GetAttrib();
     const auto& shapes = reader.GetShapes();
     const auto& materials = reader.GetMaterials();
-    // printf("materials: %d\n", );
-    //std::cout << materials.empty() << std::endl;
-    //std::cout << materials[0].diffuse_texname << std::endl;
     
     if (!materials.empty() && !materials[0].diffuse_texname.empty()) {
-        std::string texPath = "./assets/models/dino/" + materials[0].diffuse_texname;
+        std::string texPath = (std::filesystem::path(objfile).parent_path() /
+                               materials[0].diffuse_texname).string();
         std::cout << "Loading texture: " << texPath << std::endl;
 
         glGenTextures(1, &diffuseTexID);

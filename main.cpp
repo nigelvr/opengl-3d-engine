@@ -28,7 +28,7 @@ int main(int argc, char* argv[]) {
     bool debug = false;
     bool screenshot = false;
     bool fullscreen = false;
-    std::string objdirpath = "./assets/models/cube";
+    std::string objdirpath = "./assets/models/radio";
     for (int i = 0; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "-s" || arg == "--screenshot") {
@@ -50,8 +50,12 @@ int main(int argc, char* argv[]) {
     }
     SDL_Window* window = SDL_CreateWindow("OpenGL Engine",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCR_WIDTH, SCR_HEIGHT, window_flag);
-    //SDL_ShowCursor(SDL_DISABLE);
-    SDL_SetRelativeMouseMode(SDL_TRUE);   // Line 104
+    if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0) {
+        fprintf(stderr, "Failed to enable relative mouse mode: %s\n", SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 1;
+    }
     SDL_GLContext context = SDL_GL_CreateContext(window);
     glewExperimental = GL_TRUE;
     glewInit();
@@ -93,7 +97,6 @@ int main(int argc, char* argv[]) {
     int curTick, lastTick=0, deltaTick;
     double deltaTime = 0.1f;
 
-    SDL_WarpMouseInWindow(window, 257, 562);
     while (world.ih->running) {
         int mousex, mousey;
         SDL_GetMouseState(&mousex, &mousey);
