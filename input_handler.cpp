@@ -1,62 +1,55 @@
 #include "input_handler.h"
-#include <iostream>
-#include <SDL2/SDL.h>
 
-InputHandler::InputHandler(std::shared_ptr<Camera> cam)
-    : running(true), cameraUpdated(false), camera(cam)
+#include <Qt>
+
+InputHandler::InputHandler(std::shared_ptr<Camera> camera)
+    : camera(std::move(camera))
 {}
+
+void InputHandler::keyPress(int key, bool autoRepeat)
+{
+    if (!autoRepeat) pressedKeys.insert(key);
+
+    switch (key) {
+        case Qt::Key_Left:
+            camera->processMouseMovement(-12.5f, 0.0f, true);
+            cameraUpdated = true;
+            break;
+        case Qt::Key_Right:
+            camera->processMouseMovement(12.5f, 0.0f, true);
+            cameraUpdated = true;
+            break;
+        case Qt::Key_Down:
+            camera->cameraPos.y -= 1.0f;
+            cameraUpdated = true;
+            break;
+        case Qt::Key_Up:
+            camera->cameraPos.y += 1.0f;
+            cameraUpdated = true;
+            break;
+    }
+}
+
+void InputHandler::keyRelease(int key, bool autoRepeat)
+{
+    if (!autoRepeat) pressedKeys.remove(key);
+}
+
+void InputHandler::clearKeys()
+{
+    pressedKeys.clear();
+}
 
 void InputHandler::processInput()
 {
-    SDL_Event ev;
-    while (SDL_PollEvent(&ev)) {
-        switch (ev.type) {
-            case SDL_QUIT:               running = false; break;
-            case SDL_KEYDOWN:            handleKeyboardEvent(ev); break;
-            case SDL_MOUSEMOTION:        handleMouseMotion(ev.motion); break;
-        }
-    }
-
-    // ---- continuous keyboard movement (hold W/A/S/D) ----
-    const Uint8* keys = SDL_GetKeyboardState(nullptr);
-    if (keys[SDL_SCANCODE_W]) { camera->moveForward();  cameraUpdated = true; }
-    if (keys[SDL_SCANCODE_S]) { camera->moveBackward(); cameraUpdated = true; }
-    if (keys[SDL_SCANCODE_A]) { camera->moveLeft();     cameraUpdated = true; }
-    if (keys[SDL_SCANCODE_D]) { camera->moveRight();    cameraUpdated = true; }
+    if (pressedKeys.contains(Qt::Key_W)) { camera->moveForward(); cameraUpdated = true; }
+    if (pressedKeys.contains(Qt::Key_S)) { camera->moveBackward(); cameraUpdated = true; }
+    if (pressedKeys.contains(Qt::Key_A)) { camera->moveLeft(); cameraUpdated = true; }
+    if (pressedKeys.contains(Qt::Key_D)) { camera->moveRight(); cameraUpdated = true; }
 }
 
-void InputHandler::handleMouseMotion(const SDL_MouseMotionEvent& motion)
+void InputHandler::handleMouseMotion(float xoffset, float yoffset)
 {
-    camera->processMouseMovement(static_cast<float>(motion.xrel),
-                                 -static_cast<float>(motion.yrel), true);
+    camera->processMouseMovement(xoffset, yoffset, true);
     cameraUpdated = true;
-}
-
-
-
-
-
-void InputHandler::handleKeyboardEvent(SDL_Event event) {
-    switch (event.key.keysym.sym) {
-        case SDLK_ESCAPE:
-            running = false;
-            break;
-        case SDLK_LEFT:
-            cameraUpdated = true;
-            camera->yaw -= 1;
-            break;
-        case SDLK_RIGHT:
-            cameraUpdated = true;
-            camera->yaw += 1;
-            break;
-        case SDLK_DOWN:
-            cameraUpdated = true;
-            camera->cameraPos.y -= 1;
-            break;
-        case SDLK_UP:
-            cameraUpdated = true;
-            camera->cameraPos.y -= 1;
-            break;
-        
-    }
 }

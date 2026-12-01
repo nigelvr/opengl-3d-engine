@@ -29,10 +29,12 @@ void World::updateLights() {
     }
 } */
 
-void World::screenShot(char *filename) {
-    char *buf = (char *)malloc(3 * camera->screenWidth * camera->screenHeight);
+void World::screenShot(const char *filename) {
+    std::vector<unsigned char> buf(3 * camera->screenWidth * camera->screenHeight);
     glPixelStorei(GL_PACK_ALIGNMENT, 1); // avoids row padding
-    glReadPixels(0, 0, camera->screenWidth, camera->screenHeight, GL_RGB, GL_UNSIGNED_BYTE, buf);
+    glReadPixels(0, 0, camera->screenWidth, camera->screenHeight, GL_RGB, GL_UNSIGNED_BYTE, buf.data());
     stbi_flip_vertically_on_write(1); // flip before writing
-    stbi_write_png(filename, camera->screenWidth, camera->screenHeight, 3, buf, camera->screenWidth * 3);
+    if (!stbi_write_png(filename, camera->screenWidth, camera->screenHeight, 3, buf.data(), camera->screenWidth * 3)) {
+        fprintf(stderr, "Failed to save screenshot: %s\n", filename);
+    }
 }

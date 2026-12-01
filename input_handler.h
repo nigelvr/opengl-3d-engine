@@ -1,18 +1,23 @@
 #pragma once
+
 #include <memory>
-#include <SDL2/SDL.h>
+#include <QSet>
+
 #include "camera.h"
 
 class InputHandler {
 public:
-    bool running;
-    bool cameraUpdated;
-    std::shared_ptr<Camera> camera;
+    explicit InputHandler(std::shared_ptr<Camera> camera);
 
-    InputHandler(std::shared_ptr<Camera> cam);
-
+    void keyPress(int key, bool autoRepeat);
+    void keyRelease(int key, bool autoRepeat);
+    void clearKeys();
     void processInput();
-    void handleMouseEvent(SDL_Event event);
-    void handleKeyboardEvent(SDL_Event event);
-    void handleMouseMotion(const SDL_MouseMotionEvent& motion);
+    void handleMouseMotion(float xoffset, float yoffset);
+
+    bool cameraUpdated = false;
+
+private:
+    std::shared_ptr<Camera> camera;
+    QSet<int> pressedKeys;
 };

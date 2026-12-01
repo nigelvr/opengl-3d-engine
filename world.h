@@ -28,6 +28,6 @@ public:
     void clearScreen();
     void updateLights();
     void draw();
-    void screenShot(char *filename);
+    void screenShot(const char *filename);
     void addLightSource(glm::vec3 lightSource);
 };

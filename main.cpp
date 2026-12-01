@@ -1,151 +1,171 @@
-#include <stdio.h>
-#include <utility>
-#include <string>
+#include <QCursor>
+#include <QElapsedTimer>
+#include <QFocusEvent>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QOpenGLWindow>
+#include <QSurfaceFormat>
+#include <QTimer>
+
+#include <cstdio>
 #include <filesystem>
+#include <memory>
+#include <string>
 
-#include <SDL2/SDL.h>
+#include "engine_scene.h"
 
-#include <GL/glew.h>
+class EngineWindow : public QOpenGLWindow {
+public:
+    EngineWindow(std::string objfile, bool debug, bool screenshot)
+        : scene(std::make_unique<EngineScene>(std::move(objfile), debug, screenshot))
+    {
+        setTitle("OpenGL Engine");
+        resize(800, 600);
+        connect(&timer, &QTimer::timeout, this, [this] { update(); });
+        timer.start(16);
+        elapsed.start();
+        frameTime.start();
+    }
 
-#include <GLFW/glfw3.h>
+    ~EngineWindow() override
+    {
+        if (context()) {
+            makeCurrent();
+            scene.reset();
+            doneCurrent();
+        }
+    }
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
+protected:
+    void initializeGL() override
+    {
+        if (!scene->initialize()) {
+            QTimer::singleShot(0, qApp, [] { QCoreApplication::exit(1); });
+            return;
+        }
+        updateViewport();
+        frameTime.restart();
+    }
 
-#include "common.h"
-#include "camera.h"
-#include "input_handler.h"
-#include "shader.h"
-#include "renderable.h"
-#include "world.h"
+    void resizeGL(int, int) override
+    {
+        updateViewport();
+        if (mouseCaptured) centerCursor();
+    }
 
-#define SCR_WIDTH 800
-#define SCR_HEIGHT 600
+    void paintGL() override
+    {
+        scene->render(static_cast<float>(frameTime.restart()) / 1000.0f,
+                      static_cast<long long>(elapsed.elapsed()));
+    }
 
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event->key() == Qt::Key_Escape) {
+            close();
+        } else {
+            scene->keyPress(event->key(), event->isAutoRepeat());
+        }
+    }
 
-int main(int argc, char* argv[]) {
+    void keyReleaseEvent(QKeyEvent* event) override
+    {
+        scene->keyRelease(event->key(), event->isAutoRepeat());
+    }
+
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QOpenGLWindow::focusInEvent(event);
+        mouseCaptured = setMouseGrabEnabled(true);
+        if (!mouseCaptured) {
+            std::fprintf(stderr, "Failed to capture mouse for camera controls\n");
+            return;
+        }
+        setCursor(Qt::BlankCursor);
+        centerCursor();
+    }
+
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        scene->clearKeys();
+        if (mouseCaptured) setMouseGrabEnabled(false);
+        mouseCaptured = false;
+        unsetCursor();
+        QOpenGLWindow::focusOutEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (!mouseCaptured) return;
+        QPoint offset = event->globalPosition().toPoint() - cursorCenter();
+        if (offset.isNull()) return;
+        scene->mouseMotion(static_cast<float>(offset.x()), -static_cast<float>(offset.y()));
+        centerCursor();
+    }
+
+private:
+    QPoint cursorCenter() const
+    {
+        return mapToGlobal(QPoint(width() / 2, height() / 2));
+    }
+
+    void centerCursor()
+    {
+        QCursor::setPos(cursorCenter());
+    }
+
+    void updateViewport()
+    {
+        if (height() <= 0) return;
+        const int pixelWidth = qRound(width() * devicePixelRatio());
+        const int pixelHeight = qRound(height() * devicePixelRatio());
+        scene->resize(pixelWidth, pixelHeight);
+    }
+
+    bool mouseCaptured = false;
+    QTimer timer;
+    QElapsedTimer elapsed;
+    QElapsedTimer frameTime;
+    std::unique_ptr<EngineScene> scene;
+};
+
+int main(int argc, char* argv[])
+{
     bool debug = false;
     bool screenshot = false;
     bool fullscreen = false;
     std::string objdirpath = "./assets/models/radio";
-    for (int i = 0; i < argc; i++) {
+    for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "-s" || arg == "--screenshot") {
-            screenshot = true;
-        } else if (arg == "-d" || arg == "--debug") {
-            debug = true;
-        } else if (arg == "--data") {
-            assert(i+1 < argc);
-            objdirpath = argv[i+1];
-        } else if (arg == "-f" || arg == "--fullscreen") {
-            fullscreen = true;
+        if (arg == "-s" || arg == "--screenshot") screenshot = true;
+        else if (arg == "-d" || arg == "--debug") debug = true;
+        else if (arg == "-f" || arg == "--fullscreen") fullscreen = true;
+        else if (arg == "--data") {
+            if (++i >= argc) {
+                std::fprintf(stderr, "--data requires a model directory\n");
+                return 1;
+            }
+            objdirpath = argv[i];
         }
     }
 
-    SDL_Init(SDL_INIT_VIDEO);
-    uint32_t window_flag = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
-    if (fullscreen) {
-        window_flag |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-    }
-    SDL_Window* window = SDL_CreateWindow("OpenGL Engine",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCR_WIDTH, SCR_HEIGHT, window_flag);
-    if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0) {
-        fprintf(stderr, "Failed to enable relative mouse mode: %s\n", SDL_GetError());
-        SDL_DestroyWindow(window);
-        SDL_Quit();
+    qputenv("QT_QPA_PLATFORM", "xcb");
+    QSurfaceFormat format;
+    format.setVersion(3, 3);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    format.setDepthBufferSize(24);
+    QSurfaceFormat::setDefaultFormat(format);
+    QGuiApplication app(argc, argv);
+    if (QGuiApplication::platformName() != "xcb") {
+        std::fprintf(stderr, "Mouse capture requires the Qt XCB platform (X11/XWayland)\n");
         return 1;
     }
-    SDL_GLContext context = SDL_GL_CreateContext(window);
-    glewExperimental = GL_TRUE;
-    glewInit();
-    glEnable(GL_DEPTH_TEST);
 
-    glm::vec3 lightSources[] = {
-        glm::vec3(0.0f, -1.0f, 0.0f),
-        glm::vec3(0.0f, 1.0f, 0.0f),
-    };
-    
-    World world("config.json");
-    for (auto l : lightSources) {
-        world.addLightSource(l);
-    }
-
-    // shader variables
-    glm::mat4 view = world.camera->viewMatrix();
-    glm::mat4 projection = world.camera->projectionMatrix();
-    glm::mat4 model = glm::mat4(1.0f);
-    auto objectColor = glm::vec3(0.0f, 0.5f, 1.0f);
-    auto lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
-    glm::vec3 lightPos(0.0f, 0.0f, 1.0f);
-
-    // install all the shader variables
-    world.shader->installVec3("cameraPos", world.camera->cameraPos);
-    world.shader->installM4("view", view);
-    world.shader->installM4("projection", projection);
-    world.shader->installM4("model", model);
-    world.shader->installVec3("objectColor", objectColor);
-    world.shader->installVec3("lightColor", lightColor);
-    world.shader->installInt("numLights", sizeof(lightSources)/sizeof(lightSources[0]));
-    world.shader->installBool("useTexture", true);
-
-    std::filesystem::path fs_objfilepath(objdirpath);
-    auto objfilepath = objdirpath + "/" + fs_objfilepath.filename().string() + ".obj";
-    auto obj = Mesh(objfilepath, glm::vec3( 0.0f,  0.0f, 0.0f), glm::vec3(0.0f, 0.5f, 1.0f));
-
-    // === Render Loop ===
-    int curTick, lastTick=0, deltaTick;
-    double deltaTime = 0.1f;
-
-    while (world.ih->running) {
-        int mousex, mousey;
-        SDL_GetMouseState(&mousex, &mousey);
-        if (debug) {
-            printf("cam = %f %f %f ; yaw = %f ; pitch = %f ; mouse = %d %d\n",
-                world.camera->cameraPos.x,
-                world.camera->cameraPos.y,
-                world.camera->cameraPos.z,
-                world.camera->yaw,
-                world.camera->pitch,
-                mousex,
-                mousey
-            );
-        }
-        curTick = SDL_GetTicks();
-        // set cam speed
-        deltaTick = curTick-lastTick;
-        lastTick = curTick;
-        deltaTime = (float)deltaTick/1000.0f;
-        world.camera->setCamSpeed(deltaTime);
-
-        // get keyboard + mouse input
-        world.ih->processInput();
-        if (world.ih->cameraUpdated) {
-            if (screenshot) {
-                char filename[256];
-                memset(filename, 0, 256);
-                sprintf(filename, "png/%f_%f_%f_%f_%f_%f.png", world.camera->cameraPos.x, world.camera->cameraPos.y, world.camera->cameraPos.z, world.camera->yaw, world.camera->pitch, curTick);
-                world.screenShot(filename);
-            }
-            view = world.camera->viewMatrix();
-            world.shader->installM4("view", view);
-            world.shader->installVec3("cameraPos", world.camera->cameraPos);
-            world.ih->cameraUpdated = false;
-        }
-
-        // clear & draw
-        world.clearScreen();
-        world.updateLights();
-        // world.draw();
-        obj.draw(world.shader, false);
-
-        SDL_GL_SwapWindow(window);
-        deltaTime = glfwGetTime() - deltaTime;
-    }
-
-    SDL_GL_DeleteContext(context);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-
-    return 0;
+    std::filesystem::path dir(objdirpath);
+    std::string objfile = (dir / (dir.filename().string() + ".obj")).string();
+    EngineWindow window(objfile, debug, screenshot);
+    if (fullscreen) window.showFullScreen();
+    else window.show();
+    return app.exec();
 }
