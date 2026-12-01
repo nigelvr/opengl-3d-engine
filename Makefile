@@ -6,7 +6,7 @@ LDLIBS := $(QT_LIBS) -lGL -lGLEW -lstb
 
 SRC := camera.cpp input_handler.cpp main.cpp engine_scene.cpp common.cpp shader.cpp renderable.cpp world.cpp
 OBJ := $(SRC:.cpp=.o)
-TARGET := opengl_lighting
+TARGET := viewer
 TEST := tests/camera_mouse_test
 
 .PHONY: all clean test check-qt

@@ -10,6 +10,7 @@ public:
     glm::vec3 cameraUp;
     float fov;
     float ar;
+    float farPlane = 100.0f;
     double yaw;
     double pitch;
     float camSpeed;
@@ -31,6 +32,7 @@ public:
     void moveLeft();
     void moveRight();
     void processMouseMovement(float xoffset, float yoffset, bool constrainPitch);
+    bool fitToBoundingBox(glm::vec3 boxMin, glm::vec3 boxMax);
 private:
     void updateFront();
     

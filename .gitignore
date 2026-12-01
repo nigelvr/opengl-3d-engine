@@ -1,5 +1,5 @@
 .vscode/
-opengl_lighting
+viewer
 *.o
 *.d
 /tests/camera_mouse_test

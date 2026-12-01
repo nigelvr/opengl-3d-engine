@@ -44,7 +44,7 @@ glm::mat4 Camera::viewMatrix() {
 }
 
 glm::mat4 Camera::projectionMatrix() {
-    return glm::perspective(glm::radians(fov), ar, 0.1f, 100.0f);
+    return glm::perspective(glm::radians(fov), ar, 0.1f, farPlane);
 }
 
 void Camera::setCamSpeed(float s) {
@@ -95,4 +95,43 @@ void Camera::updateFront() {
     front.z = static_cast<float>(sin(yawRad) * cos(pitchRad));
 
     cameraFront = glm::normalize(front);
+}
+
+bool Camera::fitToBoundingBox(glm::vec3 boxMin, glm::vec3 boxMax) {
+    if (!std::isfinite(fov) || fov <= 0.0f || fov >= 180.0f ||
+        !std::isfinite(ar) || ar <= 0.0f) {
+        std::cerr << "Cannot frame mesh with invalid camera field of view or aspect ratio\n";
+        return false;
+    }
+
+    glm::vec3 size = boxMax - boxMin;
+    glm::vec3 center = boxMin + size * 0.5f;
+    yaw = size.z > size.x ? 180.0 : -90.0;
+    pitch = 0.0;
+    cameraUp = glm::vec3(0.0f, 1.0f, 0.0f);
+    updateFront();
+
+    const glm::vec3 right = glm::normalize(glm::cross(cameraFront, cameraUp));
+    const float verticalLimit = std::tan(glm::radians(fov) * 0.5f) * 0.8f;
+    const float horizontalLimit = verticalLimit * ar;
+    float distance = 0.0f;
+    float furthestOffset = 0.0f;
+    for (int i = 0; i < 8; ++i) {
+        glm::vec3 corner((i & 1) ? boxMax.x : boxMin.x,
+                         (i & 2) ? boxMax.y : boxMin.y,
+                         (i & 4) ? boxMax.z : boxMin.z);
+        glm::vec3 offset = corner - center;
+        float depth = glm::dot(offset, cameraFront);
+        distance = glm::max(distance, std::abs(glm::dot(offset, right)) / horizontalLimit - depth);
+        distance = glm::max(distance, std::abs(glm::dot(offset, cameraUp)) / verticalLimit - depth);
+        distance = glm::max(distance, 0.11f - depth);
+        furthestOffset = glm::max(furthestOffset, depth);
+    }
+    if (!std::isfinite(distance)) {
+        std::cerr << "Cannot frame mesh with these camera settings\n";
+        return false;
+    }
+    cameraPos = center - cameraFront * distance;
+    farPlane = glm::max(100.0f, (distance + furthestOffset) * 1.1f);
+    return true;
 }

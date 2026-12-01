@@ -6,7 +6,36 @@
 
 #include "../input_handler.h"
 
+static void checkFraming(glm::vec3 min, glm::vec3 max, float aspect, bool sideView) {
+    Camera camera(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+                  45.0f, aspect, -90.0, 0.0, 800, 600);
+    assert(camera.fitToBoundingBox(min, max));
+    assert((std::abs(camera.cameraFront.x) > 0.99f) == sideView);
+    glm::vec3 previousFront = camera.cameraFront;
+    camera.processMouseMovement(0.0f, 0.0f, true);
+    assert(glm::length(camera.cameraFront - previousFront) < 0.0001f);
+
+    glm::mat4 transform = camera.projectionMatrix() * camera.viewMatrix();
+    float largestProjected = 0.0f;
+    for (int i = 0; i < 8; ++i) {
+        glm::vec3 corner((i & 1) ? max.x : min.x, (i & 2) ? max.y : min.y,
+                         (i & 4) ? max.z : min.z);
+        glm::vec4 clip = transform * glm::vec4(corner, 1.0f);
+        assert(clip.w > 0.0f);
+        glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        assert(std::abs(ndc.x) <= 0.8001f && std::abs(ndc.y) <= 0.8001f);
+        assert(ndc.z >= -1.0f && ndc.z <= 1.0f);
+        largestProjected = glm::max(largestProjected, glm::max(std::abs(ndc.x), std::abs(ndc.y)));
+    }
+    assert(largestProjected > 0.799f);
+}
+
 int main() {
+    checkFraming(glm::vec3(-1.0f, -0.5f, -0.2f), glm::vec3(1.0f, 0.5f, 0.2f), 4.0f / 3.0f, false);
+    checkFraming(glm::vec3(-0.2f, -0.4f, -1.0f), glm::vec3(0.2f, 0.4f, 1.0f), 4.0f / 3.0f, true);
+    checkFraming(glm::vec3(2.0f, 3.0f, -1.0f), glm::vec3(4.0f, 4.0f, 1.0f), 0.5f, false);
+    checkFraming(glm::vec3(-1.0f), glm::vec3(1.0f), 0.01f, false);
+
     auto camera = std::make_shared<Camera>(
         glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, 1.0f, 0.0f),
         45.0f, 4.0f / 3.0f, -90.0, 0.0, 800, 600);

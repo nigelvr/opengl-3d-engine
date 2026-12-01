@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <filesystem>
+#include <cmath>
 #include <unordered_set>
 #include <set>
 #include <tiny_obj_loader.h>
@@ -139,6 +140,27 @@ Mesh::Mesh(std::string objfile, glm::vec3 position, glm::vec3 color) {
     numVertexIndices = idxs.size();
     numEdgeIndices = edgeIdxs.size();
 
+    if (!vxs.empty()) {
+        boundingBoxMin = vxs[0].pos;
+        boundingBoxMax = vxs[0].pos;
+        for (const auto& vertex : vxs) {
+            if (!std::isfinite(vertex.pos.x) || !std::isfinite(vertex.pos.y) ||
+                !std::isfinite(vertex.pos.z)) {
+                std::cerr << "Invalid vertex position in " << objfile << std::endl;
+                return;
+            }
+            boundingBoxMin = glm::min(boundingBoxMin, vertex.pos);
+            boundingBoxMax = glm::max(boundingBoxMax, vertex.pos);
+        }
+    }
+
+    glm::vec3 size = boundingBoxMax - boundingBoxMin;
+    float largest = glm::max(size.x, glm::max(size.y, size.z));
+    if (vxs.empty() || !std::isfinite(largest) || largest <= 0.0f) {
+        std::cerr << "Cannot frame empty or degenerate mesh: " << objfile << std::endl;
+        return;
+    }
+
     tinyobj::ObjReader reader;
     tinyobj::ObjReaderConfig config;
     config.triangulate = true;
@@ -148,6 +170,18 @@ Mesh::Mesh(std::string objfile, glm::vec3 position, glm::vec3 color) {
             std::cerr << "TinyObj error: " << reader.Error() << std::endl;
         return;
     }
+
+    glm::vec3 center = boundingBoxMin + size * 0.5f;
+    float scale = 2.0f / largest;
+    if (!std::isfinite(scale)) {
+        std::cerr << "Cannot normalize mesh: " << objfile << std::endl;
+        return;
+    }
+    model = glm::scale(model, glm::vec3(scale));
+    model = glm::translate(model, -center);
+    boundingBoxMin = (boundingBoxMin - center) * scale + position;
+    boundingBoxMax = (boundingBoxMax - center) * scale + position;
+    hasBounds = true;
 
     printf("numEdgeIndices = %d\n", numEdgeIndices);
 

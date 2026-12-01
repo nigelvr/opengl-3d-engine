@@ -26,11 +26,15 @@ class Renderable {
 public:
     glm::mat4 model;
     glm::vec3 color;
-    unsigned int VAO, VBO, EBO;
-    unsigned int VAO_edges, EBO_edges; // for wireframe
+    unsigned int VAO = 0, VBO = 0, EBO = 0;
+    unsigned int VAO_edges = 0, EBO_edges = 0; // for wireframe
     unsigned int numVertexIndices = 0;
     unsigned int numEdgeIndices = 0;
     unsigned int diffuseTexID = 0;
+    
+    glm::vec3 boundingBoxMin = glm::vec3(0.0f);
+    glm::vec3 boundingBoxMax = glm::vec3(0.0f);
+    bool hasBounds = false;
 
     virtual void draw(std::shared_ptr<Shader> shader, bool wireFrame);
     virtual ~Renderable() = default;

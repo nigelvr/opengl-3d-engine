@@ -23,6 +23,7 @@ private:
     std::string objfile;
     bool debug;
     bool screenshot;
+    bool cameraFitted = false;
     std::unique_ptr<World> world;
     std::unique_ptr<Mesh> mesh;
 };

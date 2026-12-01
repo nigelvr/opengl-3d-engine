@@ -2,6 +2,9 @@
 
 #include <GL/glew.h>
 
+#include <QCoreApplication>
+#include <QTimer>
+
 #include <cstdio>
 #include <filesystem>
 #include <system_error>
@@ -32,7 +35,7 @@ bool EngineScene::initialize()
     world->shader->installInt("numLights", 2);
     world->shader->installBool("useTexture", true);
     mesh = std::make_unique<Mesh>(objfile, glm::vec3(0.0f), glm::vec3(0.0f, 0.5f, 1.0f));
-    return true;
+    return mesh->hasBounds;
 }
 
 void EngineScene::resize(int width, int height)
@@ -42,6 +45,13 @@ void EngineScene::resize(int width, int height)
     world->camera->screenWidth = width;
     world->camera->screenHeight = height;
     world->camera->ar = static_cast<float>(width) / height;
+    if (!cameraFitted) {
+        if (!world->camera->fitToBoundingBox(mesh->boundingBoxMin, mesh->boundingBoxMax)) {
+            QTimer::singleShot(0, QCoreApplication::instance(), [] { QCoreApplication::exit(1); });
+            return;
+        }
+        cameraFitted = true;
+    }
 }
 
 void EngineScene::render(float deltaSeconds, long long elapsedMilliseconds)
