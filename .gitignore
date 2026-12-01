@@ -1,2 +1,12 @@
 .vscode/
 opengl_lighting
+*.o
+*.d
+/tests/camera_mouse_test
+*.mp4
+png/
+*.png
+*bak*
+*.trace
+a/
+scratch/
